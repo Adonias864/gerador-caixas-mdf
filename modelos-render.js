@@ -57,7 +57,7 @@ function cutoutPolys(q){return (q.p.cutouts||[]).map(poly=>poly.map(([x,y])=>q.r
 function polyD(poly){return poly.map(([x,y],i)=>(i?'L':'M')+n3(x)+' '+n3(y)).join(' ')+' Z';}
 function svgCut(sheet,bw,bh){
   const lines=sheet.placed.map(q=>circles(q).map(([x,y,r])=>'<circle cx="'+n3(x)+'" cy="'+n3(y)+'" r="'+n3(r)+'"/>').join('')).join('')+
-    sheet.placed.map(q=>'<path id="'+q.p.id+'" d="'+pathD(q)+'"/>'+cutoutPolys(q).map(p=>'<path d="'+polyD(p)+'"/>').join('')).join('\n');
+    sheet.placed.flatMap(q=>cutoutPolys(q).map(p=>'<path d="'+polyD(p)+'"/>')).join('\n')+'\n'+sheet.placed.map(q=>'<path id="'+q.p.id+'" d="'+pathD(q)+'"/>').join('\n');
   return '<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="'+n3(bw)+'mm" height="'+n3(bh)+'mm" viewBox="0 0 '+n3(bw)+' '+n3(bh)+'">\n<g fill="none" stroke="#000000" stroke-width="0.1" stroke-linejoin="miter">\n'+lines+'\n</g>\n</svg>\n';
 }
 
@@ -87,7 +87,8 @@ function meshBox(model,cfg,amount){
   motions.built=motions.pin;
   const flapA=amount*Math.PI/180;
   motions.leaf=([x,y,z])=>{const a=model.axisY,b=model.axisZ;return [x,a+(y-a)*Math.cos(flapA)+(z-b)*Math.sin(flapA),b+(z-b)*Math.cos(flapA)-(y-a)*Math.sin(flapA)];};
-  motions.flap=([x,y,z])=>[x,t+(y-t)*Math.cos(flapA)-(z-(w-2*t))*Math.sin(flapA),w-2*t+(y-t)*Math.sin(flapA)+(z-(w-2*t))*Math.cos(flapA)];
+  const fy=model.axisY||t,fz=model.axisZ||w-2*t;
+  motions.flap=([x,y,z])=>[x,fy+(y-fy)*Math.cos(flapA)-(z-fz)*Math.sin(flapA),fz+(y-fy)*Math.sin(flapA)+(z-fz)*Math.cos(flapA)];
   function face(coords,color,light,move,part){
     data.push({pts:move?coords.map(move):coords,tex:coords,color:shadeNames[color].map(x=>x*light),part,grain:!['hinge','pin','edge'].includes(color)});
   }
@@ -292,7 +293,7 @@ function initBoxView(canvas){
 }
 
 function sheetContours(sheet){
- return {holes:sheet.placed.flatMap(q=>circles(q)),polys:sheet.placed.flatMap(q=>[q.p.points.map(([x,y])=>q.rot?[q.x+q.p.height-y,q.y+x]:[q.x+x,q.y+y]),...cutoutPolys(q)])};
+ return {holes:sheet.placed.flatMap(q=>circles(q)),polys:[...sheet.placed.flatMap(q=>cutoutPolys(q)),...sheet.placed.map(q=>q.p.points.map(([x,y])=>q.rot?[q.x+q.p.height-y,q.y+x]:[q.x+x,q.y+y]))]};
 }
 function dxfCut(sheet,bw,bh){
  const {holes,polys}=sheetContours(sheet),o=[];
