@@ -4,7 +4,7 @@ const modelInfo={
  toolbox:['Caixa de ferramentas','Paredes altas nas pontas, alça central e divisória opcional.'],
  round:['Caixa redonda','Discos circulares e aduelas com encaixes na base e no anel superior.'],
  organizer:['Organizadora inclinada','Frente baixa e laterais inclinadas para acesso rápido.'],
- stack:['Caixa empilhável','Bandeja aberta com quatro batentes inferiores que encaixam na caixa abaixo.'],
+ stack:['Caixa empilhável','Bandeja com linguetas superiores que entram em rasgos próprios da base de outra caixa igual.'],
  carrier:['Caixa com alça e divisórias','Separador central alto com alça e repartições removíveis.'],
  tissue:['Caixa de lenços','Tampa removível com abertura oval e guias internas.'],
  drawer:['Caixa tipo gaveta','Gaveta com puxador e corpo externo, com folga de deslizamento.'],
@@ -54,22 +54,25 @@ function generate(cfg){
  const baseY=t, low=H*.45, innerL=L-4*t,innerW=W-4*t;let hint='';let motion='none',axisY=0,axisZ=0;let dims=[L,W,H];
  const tabRanges=(len)=>{const n=Math.max(1,Math.min(6,Math.floor(len/(8*t)))),p=len/n,tw=Math.min(p*.45,5*t);return Array.from({length:n},(_,i)=>[(i+.5)*p-tw/2,(i+.5)*p+tw/2]);};
  function wallTabs(len,shape){return [[0,0],...tabRanges(len).flatMap(([a,b])=>[[a,0],[a,-t],[b,-t],[b,0]]),[len,0],...shape];}
- function frame({x=0,y=0,z=0,a=L,b=W,front=H-t,back=H-t,left=H-t,right=H-t,frontHole=[],backHole=[],sideHole=[],frontCut=[],backCut=[],sideCut=[],roofSide=false,frontOmit=false,externalFloor=true,topLock=false,sideRetain=0}={}){
+ function frame({x=0,y=0,z=0,a=L,b=W,front=H-t,back=H-t,left=H-t,right=H-t,frontHole=[],backHole=[],sideHole=[],frontCut=[],backCut=[],sideCut=[],roofSide=false,frontOmit=false,externalFloor=true,topLock=false,sideRetain=0,stackLock=false}={}){
    // One-thickness outer rim: walls share complementary corner fingers and bottom tabs.
    const lx=a-2*t,sz=b-2*t;if(lx<6*t||sz<6*t)throw Error('Aumente a base para acomodar os encaixes.');
    const slots=[],topSlots=[],sideRange=sideRetain>0?[[sz/2-sideRetain/2,sz/2+sideRetain/2]]:[];
    function slotsFor(ranges,axis,U,V,target){for(const [s,e] of ranges)target.push(axis==='x'?translate(R(e-s,t),U+s,V):translate(R(t,e-s),U,V+s));}
    const frontTabs=tabRanges(lx),sideTabs=tabRanges(sz);
+   function stackRanges(len,tabs){if(!stackLock)return [];const g=[];let s=2*t;for(const [a,b] of tabs){if(a>s)g.push([s,a]);s=b;}if(len-2*t>s)g.push([s,len-2*t]);const best=g.sort((a,b)=>(b[1]-b[0])-(a[1]-a[0]))[0];if(!best||best[1]-best[0]<2.4*t)throw Error('Aumente a base para separar os encaixes de empilhamento dos encaixes das paredes.');const center=(best[0]+best[1])/2,half=Math.min(2*t,(best[1]-best[0]-t)/2);return [[center-half,center+half]];}
+   const frontStack=stackRanges(lx,frontTabs),sideStack=stackRanges(sz,sideTabs);
    if(!frontOmit)slotsFor(frontTabs,'x',t,b-2*t,slots);slotsFor(frontTabs,'x',t,t,slots);slotsFor(sideTabs,'z',t,t,slots);slotsFor(sideTabs,'z',a-2*t,t,slots);
+   if(stackLock){slotsFor(frontStack,'x',t,b-2*t,slots);slotsFor(frontStack,'x',t,t,slots);slotsFor(sideStack,'z',t,t,slots);slotsFor(sideStack,'z',a-2*t,t,slots);}
    if(topLock){if(!frontOmit)slotsFor(frontTabs,'x',t,b-2*t,topSlots);slotsFor(frontTabs,'x',t,t,topSlots);slotsFor(sideTabs,'z',t,t,topSlots);slotsFor(sideTabs,'z',a-2*t,t,topSlots);}
    if(sideRetain){slotsFor(sideRange,'z',t,t,topSlots);slotsFor(sideRange,'z',a-2*t,t,topSlots);}
    function edge(len,right,h,common,outer){const origin=right?len:0;if(!common)return [[origin,0],[origin,h]];if(common<3*t)throw Error('Aumente a altura da parede mais baixa para encaixar as quinas.');const max=Math.floor(common/(1.5*t)),count=Math.max(1,Math.min(45,max%2?max:max-1)),n=Math.max(common>=4.5*t?3:1,Math.min(count,2*Math.round((common/(3*t)-1)/2)+1));const value=i=>origin+(right?-1:1)*((i%2===0)===outer?0:t);const p=[[value(0),0]];for(let i=1;i<n;i++)p.push([value(i-1),common*i/n],[value(i),common*i/n]);p.push([value(n-1),common]);if(h>common+1e-8)p.push([origin,common],[origin,h]);return p;}
    function poly(len,hL,hR,cL,cR,outer,bottom,upper=[],rise=t){const le=edge(len,false,hL,cL,outer),re=edge(len,true,hR,cR,outer);if(upper.length&&hL!==hR)throw Error('Não é possível travar uma tampa horizontal em paredes inclinadas.');const shape=[le[0],...bottom.flatMap(([s,e])=>[[s,0],[s,-t],[e,-t],[e,0]]),...re,...upper.slice().reverse().flatMap(([s,e])=>[[e,hR],[e,hR+rise],[s,hR+rise],[s,hR]]),...le.slice().reverse()];if(Math.hypot(shape[0][0]-shape.at(-1)[0],shape[0][1]-shape.at(-1)[1])<1e-8)shape.pop();return shape.filter((q,i)=>i===0||q[0]!==shape[i-1][0]||q[1]!==shape[i-1][1]);}
    const lBack=roofSide?back:left,lFront=roofSide?front:left,rBack=roofSide?back:right,rFront=roofSide?front:right;
-   if(!frontOmit)part('Frente',poly(lx,front,front,Math.min(front,lFront),Math.min(front,rFront),true,frontTabs,topLock?frontTabs:[]),pMap(x+t,y+t,z+b-2*t,'xy'),frontCut,frontHole,'wood');
-   part('Traseira',poly(lx,back,back,Math.min(back,lBack),Math.min(back,rBack),true,frontTabs,topLock?frontTabs:[]),pMap(x+t,y+t,z+t,'xy'),backCut,backHole,'wood');
+   if(!frontOmit)part('Frente',poly(lx,front,front,Math.min(front,lFront),Math.min(front,rFront),true,frontTabs,topLock?frontTabs:frontStack),pMap(x+t,y+t,z+b-2*t,'xy'),frontCut,frontHole,'wood');
+   part('Traseira',poly(lx,back,back,Math.min(back,lBack),Math.min(back,rBack),true,frontTabs,topLock?frontTabs:frontStack),pMap(x+t,y+t,z+t,'xy'),backCut,backHole,'wood');
    for(const [pos,name,hL,hR] of [[x+t,'Esquerda',lBack,lFront],[x+a-2*t,'Direita',rBack,rFront]]){
-     part('Lateral '+name,poly(sz,hL,hR,Math.min(hL,back),frontOmit?0:Math.min(hR,front),false,sideTabs,topLock?sideTabs:sideRange,sideRetain?2*t:t),pMap(pos,y+t,z+t,'zy'),sideCut,sideHole,'side');
+     part('Lateral '+name,poly(sz,hL,hR,Math.min(hL,back),frontOmit?0:Math.min(hR,front),false,sideTabs,topLock?sideTabs:stackLock?sideStack:sideRange,sideRetain?2*t:t),pMap(pos,y+t,z+t,'zy'),sideCut,sideHole,'side');
    }
    if(externalFloor)plate('Fundo',a,b,x,y,z,'xz',slots,[],'floor');return {topSlots};
  }
@@ -138,7 +141,7 @@ function generate(cfg){
    }
  }
  else if(kind==='organizer'){frame({front:Math.max(3*t,low),back:H-t,roofSide:true});hint='A frente baixa vai voltada para o acesso. As laterais seguem a inclinação até a traseira.';}
- else if(kind==='stack'){frame({});const a=L-4*t-2*clear,b=W-4*t-2*clear,leg=Math.min(4*t,a/3,b/3);for(let i=0;i<4;i++)plate('Batente inferior '+(i+1),leg,leg,2*t+clear+(i%2?a-leg:0),-t,2*t+clear+(i>1?b-leg:0));hint='Cole os quatro batentes por baixo do fundo. Eles entram no vão de outra caixa igual; teste a folga antes de colar.';}
+ else if(kind==='stack'){frame({stackLock:true});dims=[L,W,H+t];hint='Quatro linguetas sobressaem no topo das paredes e entram em rasgos exclusivos no fundo da caixa acima, separados dos encaixes de montagem do fundo. Empilhe caixas de mesmas dimensões, com MDF e kerf iguais. Cole as uniões fixas.';}
  else if(kind==='tissue'){
    const hold=Math.min((W-2*t)*.34,Math.max(8*t,35));const body=frame({front:H-2*t,back:H-2*t,left:H-2*t,right:H-2*t,sideRetain:hold});
    const loosen=Math.min(t*.35,Math.max(.15,clear));const lock=body.topSlots.map(p=>offset(p,loosen/2));
