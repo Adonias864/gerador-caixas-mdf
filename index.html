@@ -752,7 +752,7 @@ function render(){
  $('hingeNote').hidden=!['hinge','built'].includes(cfg.lid);
  $('hingeNote').textContent=cfg.lid==='built'?'Sem ferragens. O furo mantém uma margem geométrica de pelo menos 1,49× a espessura até qualquer recorte. Faça um teste físico antes de cortar a caixa.':'Dobradiças externas ilustrativas. As ferragens não fazem parte do SVG.';
  $('stageBadge').textContent=lidTypes[cfg.lid][0];if(showModel)updateModel();
- $('stats').textContent=sheets.length?model.pieces.length+' peças • '+sheets.length+(sheets.length===1?' chapa':' chapas')+' • '+[cfg.l,cfg.w,cfg.h].join(' × ')+' mm':'';
+ $('stats').textContent=sheets.length?model.pieces.length+' peças • '+sheets.length+(sheets.length===1?' chapa':' chapas')+' • Externas: '+[cfg.l,cfg.w,cfg.h].map(n3).join(' × ')+' mm':'';
  $('sheets').hidden=!sheets.length;
  $('page').textContent=sheets.length?'Chapa '+(index+1)+' de '+sheets.length:'';
  $('prev').disabled=index===0;$('next').disabled=index>=sheets.length-1;
@@ -767,7 +767,7 @@ function refresh(resetIndex=true){
  const d=innerDelta(cfg);
  if(dimMode==='inner')dimKeys.forEach((k,i)=>cfg[k]+=d[i]);
  for(const k of Object.keys(inputs))if(Number.isFinite(cfg[k]))cfg[k]=+cfg[k].toFixed(3);
- $('dimHelp').textContent=dimMode==='outer'?'Medidas da caixa fechada, sem contar ferragens externas nem avanço da tampa.':'Vão interno nominal. Trilhos e reforços podem ocupar parte desse espaço.';
+ $('dimHelp').textContent=dimMode==='outer'?'Medidas externas da caixa fechada, sem contar ferragens externas nem avanço da tampa.':'Medidas internas: vão nominal. Trilhos e reforços podem ocupar parte desse espaço.';
  $('customFields').hidden=cfg.join!=='custom';
  $('hcwrap').hidden=$('overwrap').hidden=cfg.lid!=='built';
  document.querySelectorAll('[data-unit],[data-dim],[data-layout]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.unit===measureUnit||b.dataset.dim===dimMode||b.dataset.layout===layout)));
