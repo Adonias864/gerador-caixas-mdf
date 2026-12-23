@@ -145,7 +145,18 @@ function generate(cfg){
    // Keep the opposite half-dividers' tenons at different heights so they cannot collide.
    function addPartition(x,z,len,h,half){
      if(len<4*t)throw Error('Aumente a profundidade para os encaixes das divisórias.');
-     const bottom=tabRanges(len),left=verticalTabs(h,half),right=verticalTabs(h,half);
+     const bottom=tabRanges(len);
+     let left=verticalTabs(h,half),right=verticalTabs(h,half);
+     if(half!==null){
+       // 4 staggered slots in the central plate: 2 from each side.
+       // Each has at least one thickness in height and at least one thickness of solid MDF between all slots and edges.
+       if(h<9*t-1e-7)throw Error('Para dois dentes reforçados por ponta, aumente a altura da caixa para pelo menos '+Math.ceil(9*t/.45)+' mm ou use MDF mais fino.');
+       const span=Math.min(2.5*t,(h-5*t)/4),gap=(h-4*span)/5;
+       const all=Array.from({length:4},(_,i)=>[gap+i*(gap+span),gap+i*(gap+span)+span]);
+       const central=half===0?[all[0],all[2]]:[all[1],all[3]];
+       const outerSpan=Math.min(2*t,h*.2),outer=[[t,t+outerSpan],[h-t-outerSpan,h-t]];
+       left=half===0?outer:central;right=half===0?central:outer;
+     }
      for(const [a,b] of bottom)floorSlots.push(translate(R(t,b-a),x,z+a));
      const mortises=(ranges,offset)=>ranges.map(([a,b])=>translate(R(t,b-a),offset,a));
      if(half===null||half===0)backSlots.push(...mortises(left,x-t));
@@ -162,7 +173,8 @@ function generate(cfg){
      for(const d of subdivisions)part('Divisória com dentes',d.poly,d.map,[],[],'inset');
      hint='Encaixe a travessa nas laterais altas. A divisória possui dentes no fundo e nas duas pontas, com rasgos correspondentes no fundo, frente e traseira. Monte os encaixes a seco antes de colar.';
    }else{
-     const ranges=[[2*t,4*t],[endH*.47,endH*.47+2*t]];if(ranges[1][1]>endH*.64||ranges[0][1]>=ranges[1][0])throw Error('Aumente a altura para dois encaixes firmes da alça.');
+     const ranges=[[2*t,4*t],[endH*.47,endH*.47+2*t]];if(ranges[1][1]>endH*.64||ranges[0][1]>=ranges[1][0])throw Error('Aumente a altura para encaixes firmes da alça.');
+     const upper=[endH-4*t,endH-2*t];if(upper[0]-ranges[1][1]>=t)ranges.push(upper);
      const cuts=ranges.map(([a,b])=>translate(R(t,b-a),centerZ-t/2,a));
      const halfLen=innerW/2-t/2;
      for(let i=1;i<count;i++){const px=2*t+innerL*i/count-t/2;addPartition(px,2*t,halfLen,low,0);addPartition(px,W/2+t/2,halfLen,low,1);}
@@ -172,7 +184,7 @@ function generate(cfg){
      const p=[[t,0],...midTabs.flatMap(([a,b])=>[[t+a,0],[t+a,-t],[t+b,-t],[t+b,0]]),[t+centerX,0],...ranges.flatMap(([a,b])=>[[t+centerX,a],[centerX+2*t,a],[centerX+2*t,b],[t+centerX,b]]),[t+centerX,endH],[t,endH],...ranges.slice().reverse().flatMap(([a,b])=>[[t,b],[0,b],[0,a],[t,a]])];
      part('Divisória com alça encaixada',p,pMap(t,t,W/2-t/2,'xy'),[translate(grip(centerX,endH),t,0),...centralSlots],[],'inset');
      for(const d of subdivisions)part('Separador com dentes',d.poly,d.map,[],[],'inset');
-     hint='A divisória central encaixa nas laterais e no fundo. Cada separador menor tem dentes no fundo e nas duas pontas; os rasgos da divisória central são alternados em altura para não sobrepor dentes. Monte a seco antes de colar.';
+     hint='A divisória central encaixa nas laterais e no fundo. Cada separador menor tem dentes no fundo e dois em cada ponta, próximos da base e da borda superior. Os quatro rasgos da divisória central alternam os encaixes das duas faces. Monte a seco antes de colar.';
    }
  }
  else if(kind==='organizer'){frame({front:Math.max(3*t,low),back:H-t,roofSide:true});hint='A frente baixa vai voltada para o acesso. As laterais seguem a inclinação até a traseira.';}
