@@ -209,8 +209,27 @@ function generate(cfg){
    }
    part('Base com rasgos',outline,pMap(0,0,0,'xz'),slots,[],'floor');
    part('Anel superior com rasgos',outline,pMap(0,H-t,0,'xz'),[ringHole,...slots],[],'wood');
-   if(top){part('Tampa removível',outline,pMap(0,H,0,'xz'),[],[],'lid','lift');const r=innerR-Math.max(clear,.2);if(r<2*t)throw Error('A abertura ficou pequena para o guia da tampa.');part('Guia de encaixe da tampa',circle(rad,rad,r,Math.max(120,n*4)),pMap(0,H-t,0,'xz'),[],[],'inset','lift');motion='lift';}
-   dims=[2*rad,2*rad,H+(top?t:0)];hint='Cada aduela possui duas linguetas idênticas. Insira todas na base, pressione o anel superior sobre as linguetas e cole somente as uniões fixas. '+(top?'Cole o disco menor por baixo da tampa removível; ele se encaixa na abertura do anel. ':'A caixa fica aberta no centro. ')+'Altura informada: corpo incluindo base e anel; a tampa acrescenta uma espessura.';
+   let pullHeight=0;
+   if(top){
+     const r=innerR-Math.max(clear,.2);if(r<2*t)throw Error('A abertura ficou pequena para o guia da tampa.');
+     // Curved, raised MDF handle, cut as one piece. Its tabs pass through
+     // the upper disc and end flush against the lower glued centering disc.
+     pullHeight=Math.max(14,4*t);
+     const pw=Math.min(rad*1.3,Math.max(36,7*t)),offsetX=rad-pw/2;
+     const tw=Math.max(2*t,5),sep=Math.min(pw*.25,r*.4);
+     const two=2*sep>tw+t&&Math.hypot(sep+tw/2,t/2)<r-t*.3;
+     const tabs=two?[[pw/2-sep-tw/2,pw/2-sep+tw/2],[pw/2+sep-tw/2,pw/2+sep+tw/2]]:[[pw/2-1.5*t,pw/2+1.5*t]];
+     const pullSlots=tabs.map(([a,b])=>translate(R(b-a,t),offsetX+a,rad-t/2));
+     part('Tampa removível',outline,pMap(0,H,0,'xz'),pullSlots,[],'lid','lift');
+     part('Guia de encaixe da tampa',circle(rad,rad,r,Math.max(120,n*4)),pMap(0,H-t,0,'xz'),[],[],'inset','lift');
+     // Rounded upper crown; a broad, straight lower shoulder rests on the lid.
+     const shoulder=pullHeight*.38,crown=Array.from({length:33},(_,i)=>[pw/2+pw/2*Math.cos(Math.PI*i/32),shoulder+(pullHeight-shoulder)*Math.sin(Math.PI*i/32)]);
+     const grip=[[0,0],...tabs.flatMap(([a,b])=>[[a,0],[a,-t],[b,-t],[b,0]]),[pw,0],...crown];
+     part('Puxador arredondado com encaixe',grip,pMap(offsetX,H+t,rad-t/2,'xy'),[],[],'wood','lift');
+     motion='lift';
+   }
+   dims=[2*rad,2*rad,H+(top?t+pullHeight:0)];hint='Cada aduela possui duas linguetas idênticas. Insira todas na base, pressione o anel superior sobre as linguetas e cole somente as uniões fixas. '+(top?'Encaixe e cole o puxador nos rasgos da tampa. Cole o disco menor por baixo; ele centraliza a tampa sem prendê-la à caixa. A altura externa inclui o puxador. ':'A caixa fica aberta no centro. ');
+
  }
  else if(kind==='letters'||kind==='numbers'){
    const loops=glyphLoops(character,L,W),outline=orient(loops[0]),inner=loops.slice(1).map(orient),rim=3*t;
