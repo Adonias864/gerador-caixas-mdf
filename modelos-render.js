@@ -86,6 +86,7 @@ function meshBox(model,cfg,amount){
   };
   motions.built=motions.pin;
   const flapA=amount*Math.PI/180;
+  motions.leaf=([x,y,z])=>{const a=model.axisY,b=model.axisZ;return [x,a+(y-a)*Math.cos(flapA)+(z-b)*Math.sin(flapA),b+(z-b)*Math.cos(flapA)-(y-a)*Math.sin(flapA)];};
   motions.flap=([x,y,z])=>[x,t+(y-t)*Math.cos(flapA)-(z-(w-2*t))*Math.sin(flapA),w-2*t+(y-t)*Math.sin(flapA)+(z-(w-2*t))*Math.cos(flapA)];
   function face(coords,color,light,move,part){
     data.push({pts:move?coords.map(move):coords,tex:coords,color:shadeNames[color].map(x=>x*light),part,grain:!['hinge','pin','edge'].includes(color)});
@@ -156,7 +157,7 @@ function frameFor(faces){
 // Frame the entire travel once per model, not the lid position at the current instant.
 function motionFrame(model,cfg){
   const hinged=['built','hinge','pin'].includes(cfg.lid);
-  const positions=model.static?[0]:hinged?[0,15,30,45,60,75,90,105]:[0,100];
+  const positions=model.static?[0]:model.motion==='leaf'?[0,30,60,90,120,150,180]:hinged?[0,15,30,45,60,75,90,105]:[0,100];
   const f=frameFor(positions.flatMap(a=>meshBox(model,cfg,a)));
   // A small margin also covers the continuous motion between sampled angles.
   return {center:f.center,radius:f.radius*(hinged?1.02:1)};
