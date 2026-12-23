@@ -5,7 +5,7 @@ const modelInfo={
  round:['Caixa redonda','Discos circulares e aduelas com encaixes na base e no anel superior.'],
  organizer:['Organizadora inclinada','Frente baixa e laterais inclinadas para acesso rápido.'],
  stack:['Caixa empilhável','Bandeja com linguetas superiores que entram em rasgos próprios da base de outra caixa igual.'],
- carrier:['Caixa com alça e divisórias','Separador central alto com alça e repartições removíveis.'],
+ carrier:['Caixa com alça e divisórias','Separador central alto com alça e repartições com encaixes.'],
  tissue:['Caixa de lenços','Tampa removível com abertura oval e guias internas.'],
  drawer:['Caixa tipo gaveta','Gaveta com puxador e corpo externo, com folga de deslizamento.'],
  flap:['Caixa com aba articulada','Frente basculante com pinos de MDF integrados e furos nas laterais.'],
@@ -54,7 +54,7 @@ function generate(cfg){
  const baseY=t, low=H*.45, innerL=L-4*t,innerW=W-4*t;let hint='';let motion='none',axisY=0,axisZ=0;let dims=[L,W,H];
  const tabRanges=(len)=>{const n=Math.max(1,Math.min(6,Math.floor(len/(8*t)))),p=len/n,tw=Math.min(p*.45,5*t);return Array.from({length:n},(_,i)=>[(i+.5)*p-tw/2,(i+.5)*p+tw/2]);};
  function wallTabs(len,shape){return [[0,0],...tabRanges(len).flatMap(([a,b])=>[[a,0],[a,-t],[b,-t],[b,0]]),[len,0],...shape];}
- function frame({x=0,y=0,z=0,a=L,b=W,front=H-t,back=H-t,left=H-t,right=H-t,frontHole=[],backHole=[],sideHole=[],frontCut=[],backCut=[],sideCut=[],roofSide=false,frontOmit=false,externalFloor=true,topLock=false,sideRetain=0,stackLock=false}={}){
+ function frame({x=0,y=0,z=0,a=L,b=W,front=H-t,back=H-t,left=H-t,right=H-t,frontHole=[],backHole=[],sideHole=[],frontCut=[],backCut=[],sideCut=[],floorCut=[],roofSide=false,frontOmit=false,externalFloor=true,topLock=false,sideRetain=0,stackLock=false}={}){
    // One-thickness outer rim: walls share complementary corner fingers and bottom tabs.
    const lx=a-2*t,sz=b-2*t;if(lx<6*t||sz<6*t)throw Error('Aumente a base para acomodar os encaixes.');
    const slots=[],topSlots=[],sideRange=sideRetain>0?[[sz/2-sideRetain/2,sz/2+sideRetain/2]]:[];
@@ -74,7 +74,7 @@ function generate(cfg){
    for(const [pos,name,hL,hR] of [[x+t,'Esquerda',lBack,lFront],[x+a-2*t,'Direita',rBack,rFront]]){
      part('Lateral '+name,poly(sz,hL,hR,Math.min(hL,back),frontOmit?0:Math.min(hR,front),false,sideTabs,topLock?sideTabs:stackLock?sideStack:sideRange,sideRetain?2*t:t),pMap(pos,y+t,z+t,'zy'),sideCut,sideHole,'side');
    }
-   if(externalFloor)plate('Fundo',a,b,x,y,z,'xz',slots,[],'floor');return {topSlots};
+   if(externalFloor)plate('Fundo',a,b,x,y,z,'xz',[...slots,...floorCut],[],'floor');return {topSlots};
  }
  const slot=(len,height,pos,fromTop)=>{let xs=pos.map(x=>[x-t/2,x+t/2]).filter(([a,b])=>a>0&&b<len).sort((a,b)=>a[0]-b[0]);return fromTop?[[0,0],[len,0],[len,height],...xs.reverse().flatMap(([a,b])=>[[b,height],[b,height/2],[a,height/2],[a,height]]),[0,height]]:[[0,0],...xs.flatMap(([a,b])=>[[a,0],[a,height/2],[b,height/2],[b,0]]),[len,0],[len,height],[0,height]];};
  function dividers(x,y,z,a,b,h,n,m){n=Math.max(1,Math.min(9,Math.round(n)));m=Math.max(1,Math.min(9,Math.round(m)));if(a/n<3*t||b/m<3*t)throw Error('Há divisórias demais para as medidas.');const xp=Array.from({length:n-1},(_,i)=>a*(i+1)/n),zp=Array.from({length:m-1},(_,i)=>b*(i+1)/m);for(const zz of zp)part('Divisória transversal',slot(a,h,xp,true),pMap(x,y,z+zz-t/2,'xy'),[],[],'inset');for(const xx of xp)part('Divisória longitudinal',slot(b,h,zp,false),pMap(x+xx-t/2,y,z,'zy'),[],[],'inset');}
@@ -126,18 +126,53 @@ function generate(cfg){
  }
  else if(kind==='toolbox'||kind==='carrier'){
    const endH=H-t,centerZ=W/2-t,centerX=innerL;
+   // Divisórias com linguetas inteiras no MDF: as aberturas são geradas a partir
+   // das mesmas posições, e cada face é usada tanto no SVG quanto no modelo 3D.
+   const subdivisions=[],frontSlots=[],backSlots=[],centralSlots=[],floorSlots=[];
+   const count=kind==='toolbox'?(N>1?2:1):Math.max(1,Math.min(9,Math.round(N)));
+   const n=count-1;
+   if(n&&innerL/count<3*t)throw Error('Reduza o número de compartimentos ou aumente a largura.');
+   function verticalTabs(h,half){
+     if(h<5*t)throw Error('Aumente a altura das divisórias para encaixes firmes.');
+     const span=Math.min(2*t,h*.2),center=h*(half===0?.25:half===1?.75:.5);
+     return [[center-span/2,center+span/2]];
+   }
+   function partitionShape(len,h,baseTabs,leftTabs,rightTabs){
+     return [[0,0],...baseTabs.flatMap(([a,b])=>[[a,0],[a,-t],[b,-t],[b,0]]),[len,0],
+       ...rightTabs.flatMap(([a,b])=>[[len,a],[len+t,a],[len+t,b],[len,b]]),[len,h],[0,h],
+       ...leftTabs.slice().reverse().flatMap(([a,b])=>[[0,b],[-t,b],[-t,a],[0,a]])];
+   }
+   // Keep the opposite half-dividers' tenons at different heights so they cannot collide.
+   function addPartition(x,z,len,h,half){
+     if(len<4*t)throw Error('Aumente a profundidade para os encaixes das divisórias.');
+     const bottom=tabRanges(len),left=verticalTabs(h,half),right=verticalTabs(h,half);
+     for(const [a,b] of bottom)floorSlots.push(translate(R(t,b-a),x,z+a));
+     const mortises=(ranges,offset)=>ranges.map(([a,b])=>translate(R(t,b-a),offset,a));
+     if(half===null||half===0)backSlots.push(...mortises(left,x-t));
+     if(half===null||half===1)frontSlots.push(...mortises(right,x-t));
+     if(half===0)centralSlots.push(...mortises(right,x-t));if(half===1)centralSlots.push(...mortises(left,x-t));
+     subdivisions.push({poly:partitionShape(len,h,bottom,left,right),map:pMap(x,t,z,'zy')});
+   }
    if(kind==='toolbox'){
      const r=Math.min(16,Math.max(2*t,H*.08)),barH=2*r,slotY=endH-t-barH;
      if(slotY<2*t)throw Error('Aumente a altura das laterais para a alça.');
-     frame({front:low,back:low,left:endH,right:endH,sideCut:[translate(R(t,barH),centerZ-t/2,slotY)]});
+     if(n){if(low>slotY)throw Error('Aumente a altura para separar a divisória da travessa.');addPartition(L/2-t/2,2*t,innerW,low,null);}
+     frame({front:low,back:low,left:endH,right:endH,sideCut:[translate(R(t,barH),centerZ-t/2,slotY)],frontCut:frontSlots,backCut:backSlots,floorCut:floorSlots});
      part('Travessa encaixada',[[0,0],[centerX+2*t,0],[centerX+2*t,barH],[0,barH]],pMap(t,t+slotY,W/2-t/2,'xy'),[],[],'wood');
-     if(N>1)plate('Divisória removível',innerW,low,2*t+innerL/2,t,2*t,'zy');hint='Encaixe a travessa nos rasgos das laterais altas e cole as quinas dentadas, fundo e travessa. A divisória menor permanece removível.';
+     for(const d of subdivisions)part('Divisória com dentes',d.poly,d.map,[],[],'inset');
+     hint='Encaixe a travessa nas laterais altas. A divisória possui dentes no fundo e nas duas pontas, com rasgos correspondentes no fundo, frente e traseira. Monte os encaixes a seco antes de colar.';
    }else{
      const ranges=[[2*t,4*t],[endH*.47,endH*.47+2*t]];if(ranges[1][1]>endH*.64||ranges[0][1]>=ranges[1][0])throw Error('Aumente a altura para dois encaixes firmes da alça.');
-     const cuts=ranges.map(([a,b])=>translate(R(t,b-a),centerZ-t/2,a));frame({front:low,back:low,left:endH,right:endH,sideCut:cuts});
-     const p=[[t,0],[t+centerX,0],...ranges.flatMap(([a,b])=>[[t+centerX,a],[centerX+2*t,a],[centerX+2*t,b],[t+centerX,b]]),[t+centerX,endH],[t,endH],...ranges.slice().reverse().flatMap(([a,b])=>[[t,b],[0,b],[0,a],[t,a]])];
-     part('Divisória com alça encaixada',p,pMap(t,t,W/2-t/2,'xy'),[translate(grip(centerX,endH),t,0)],[],'inset');
-     if(N>1){for(let i=1;i<N;i++)for(let j=0;j<2;j++)plate('Separador removível',innerW/2-t/2,low,2*t+innerL*i/N,t,2*t+j*(innerW/2+t/2),'zy');}hint='A divisória central possui duas linguetas em cada ponta, que entram nos rasgos das laterais altas. Cole a divisória estrutural e as quinas; separadores menores podem ficar removíveis.';
+     const cuts=ranges.map(([a,b])=>translate(R(t,b-a),centerZ-t/2,a));
+     const halfLen=innerW/2-t/2;
+     for(let i=1;i<count;i++){const px=2*t+innerL*i/count-t/2;addPartition(px,2*t,halfLen,low,0);addPartition(px,W/2+t/2,halfLen,low,1);}
+     const midTabs=tabRanges(centerX);
+     for(const [a,b] of midTabs)floorSlots.push(translate(R(b-a,t),2*t+a,W/2-t/2));
+     frame({front:low,back:low,left:endH,right:endH,sideCut:cuts,frontCut:frontSlots,backCut:backSlots,floorCut:floorSlots});
+     const p=[[t,0],...midTabs.flatMap(([a,b])=>[[t+a,0],[t+a,-t],[t+b,-t],[t+b,0]]),[t+centerX,0],...ranges.flatMap(([a,b])=>[[t+centerX,a],[centerX+2*t,a],[centerX+2*t,b],[t+centerX,b]]),[t+centerX,endH],[t,endH],...ranges.slice().reverse().flatMap(([a,b])=>[[t,b],[0,b],[0,a],[t,a]])];
+     part('Divisória com alça encaixada',p,pMap(t,t,W/2-t/2,'xy'),[translate(grip(centerX,endH),t,0),...centralSlots],[],'inset');
+     for(const d of subdivisions)part('Separador com dentes',d.poly,d.map,[],[],'inset');
+     hint='A divisória central encaixa nas laterais e no fundo. Cada separador menor tem dentes no fundo e nas duas pontas; os rasgos da divisória central são alternados em altura para não sobrepor dentes. Monte a seco antes de colar.';
    }
  }
  else if(kind==='organizer'){frame({front:Math.max(3*t,low),back:H-t,roofSide:true});hint='A frente baixa vai voltada para o acesso. As laterais seguem a inclinação até a traseira.';}
