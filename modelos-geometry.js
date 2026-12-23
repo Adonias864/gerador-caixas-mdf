@@ -13,7 +13,8 @@ const modelInfo={
  letters:['Caixa em forma de letra','Contorno em estilo blocado, com paredes retas e opção de tampa.'],
  numbers:['Caixa em forma de número','Contorno em estilo blocado, com paredes retas e opção de tampa.'],
  divider:['Divisórias cruzadas','Grade de separadores com rasgos complementares até meia altura.'],
- hinge:['Dobradiça avulsa','Duas bases de fixação e orelhas intercaladas para eixo metálico.']
+ hinge:['Dobradiça avulsa','Duas bases de fixação e orelhas intercaladas para eixo metálico.'],
+ decor:['Bandeja decorativa com coração','Como na referência: frente e traseira curvas, recortes de coração e quatro quinas com dentes de encaixe.']
 };
 const R=(w,h)=>[[0,0],[w,0],[w,h],[0,h]], translate=(p,x,y)=>p.map(([u,v])=>[u+x,v+y]);
 const circle=(x,y,r,n=64,ry=r)=>Array.from({length:n},(_,i)=>[x+r*Math.cos(i*2*Math.PI/n),y+ry*Math.sin(i*2*Math.PI/n)]);
@@ -72,6 +73,49 @@ function generate(cfg){
  const oval=(x,y,rx,ry)=>circle(x,y,rx,48,ry);
  function grip(w,h){let rx=Math.min(w*.27,45),ry=Math.min(h*.13,8);if(h<6*t||rx<2*t||ry<.6*t)throw Error('Aumente a altura da alça.');return oval(w/2,h*.77,rx,ry);}
  if(kind==='tray'){frame({front:low,back:low,left:H-t,right:H-t,sideCut:[grip(W-4*t,H-t)]});hint='Encaixe as quatro paredes nos rasgos do fundo. Cole as quinas. As duas laterais altas têm alças vazadas.';}
+ else if(kind==='decor'){
+   const {sideH=37,tooth=10,heart=28}=cfg;
+   if(![sideH,tooth,heart].every(Number.isFinite)||sideH<Math.max(3*t,12)||sideH>=H||H-sideH<2||tooth<2*t||heart<0)throw Error('A altura lateral precisa ser menor que a altura total, e a largura dos dentes deve ter pelo menos duas espessuras.');
+   if(Math.min(L,W)<8*t)throw Error('Aumente a largura e a profundidade para os encaixes.');
+   // A shared odd count places alternating fingers at precisely the same positions on mating edges.
+   const count=len=>{const max=Math.min(99,Math.floor(len/(2*t)));const cap=max%2?max:max-1;if(cap<3)throw Error('Aumente as medidas ou diminua a espessura para formar os dentes.');return Math.max(3,Math.min(cap,2*Math.round((len/tooth-1)/2)+1));};
+   const n=count(sideH),nx=count(L-2*t),nz=count(W-2*t);
+   const spans=(len,n)=>Array.from({length:(n-1)/2},(_,i)=>[t+(2*i+1)*(len-2*t)/n,t+(2*i+2)*(len-2*t)/n]);
+   const xs=spans(L,nx),zs=spans(W,nz);
+   // Front and rear have matching curved crowns and the heart cutout from the reference.
+   const smooth=x=>x*x*(3-2*x),crest=x=>{const u=2*Math.min(x/L,1-x/L);const rise=u<.14?.14*smooth(u/.14):.14+.86*smooth((u-.14)/.86);return sideH+(H-sideH)*rise;};
+   const crown=Array.from({length:79},(_,i)=>{const x=L*(79-i)/80;return [x,crest(x)];});
+   const trimDuplicates=p=>p.filter((q,i)=>i===0||Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>1e-8);
+   function wallShape(len,outer,slots,curved){
+     const edge=(i,right)=>(right?len:0)+(right?-1:1)*((i%2===0)===outer?0:t);
+     const p=[[edge(0,false),0],...slots.flatMap(([a,b])=>[[a,0],[a,t],[b,t],[b,0]]),[edge(0,true),0]];
+     for(let i=1;i<n;i++)p.push([edge(i-1,true),sideH*i/n],[edge(i,true),sideH*i/n]);
+     p.push([edge(n-1,true),sideH]);if(curved)p.push(...crown);p.push([edge(n-1,false),sideH]);
+     for(let i=n-1;i>0;i--)p.push([edge(i,false),sideH*i/n],[edge(i-1,false),sideH*i/n]);
+     return trimDuplicates(p);
+   }
+   function heartPoly(){
+     if(heart===0)return [];
+     if(heart<3*t||heart>L-6*t)throw Error('O coração deve ter pelo menos três espessuras do MDF e caber na largura.');
+     const segments=[[[.5,0],[.80,.24],[1,.48],[1,.70]],[[1,.70],[1,1.12],[.68,1.12],[.5,.78]],[[.5,.78],[.32,1.12],[0,1.12],[0,.70]],[[0,.70],[0,.48],[.20,.24],[.5,0]]];
+     const sample=segments.flatMap(([a,b,c,d])=>Array.from({length:24},(_,i)=>{const u=i/24,v=1-u;return [0,1].map(j=>v*v*v*a[j]+3*v*v*u*b[j]+3*v*u*u*c[j]+u*u*u*d[j]);}));
+     const ymax=Math.max(...sample.map(p=>p[1])),height=heart*.83,y0=H-Math.max(2*t+2,H*.16)-height;
+     const loop=sample.map(([x,y])=>[L/2+(x-.5)*heart,y0+y/ymax*height]);
+     // Minimum material ligament between the cutout and the curved top, teeth and bottom.
+     function dist(p,a,b){let u=b[0]-a[0],v=b[1]-a[1],q=Math.max(0,Math.min(1,((p[0]-a[0])*u+(p[1]-a[1])*v)/(u*u+v*v||1)));return Math.hypot(p[0]-a[0]-q*u,p[1]-a[1]-q*v);}
+     const outline=wallShape(L,true,xs,true);let margin=Math.min(...loop.map(p=>Math.min(...outline.map((q,i)=>dist(p,q,outline[(i+1)%outline.length])))));
+     if(y0<t+2*t||margin<2*t)throw Error('Coração muito grande para esta altura. Reduza a largura do coração ou aumente a altura da bandeja.');
+     return [loop];
+   }
+   const hearts=heartPoly();
+   for(const [label,pos] of [['Traseira curva',0],['Frente curva',W-t]])part(label,wallShape(L,true,xs,true),pMap(0,0,pos,'xy'),hearts,[],'wood');
+   for(const [label,pos] of [['Lateral esquerda',0],['Lateral direita',L-t]])part(label,wallShape(W,false,zs,false),pMap(pos,0,0,'zy'),[],[],'side');
+   const floor=[];
+   function floorEdge(a,b,normal,slots,axis){floor.push(a);for(const [u,v] of slots){const f=q=>axis===0?[q,a[1]]:[a[0],q],p=f(u),r=f(v);floor.push(p,[p[0]+normal[0]*t,p[1]+normal[1]*t],[r[0]+normal[0]*t,r[1]+normal[1]*t],r);}floor.push(b);}
+   floorEdge([t,t],[L-t,t],[0,-1],xs,0);floorEdge([L-t,t],[L-t,W-t],[1,0],zs,1);floorEdge([L-t,W-t],[t,W-t],[0,1],xs.slice().reverse().map(([a,b])=>[b,a]),0);floorEdge([t,W-t],[t,t],[-1,0],zs.slice().reverse().map(([a,b])=>[b,a]),1);
+   const fp=trimDuplicates(floor);if(Math.hypot(fp[0][0]-fp.at(-1)[0],fp[0][1]-fp.at(-1)[1])<1e-8)fp.pop();part('Fundo dentado',fp,pMap(0,0,0,'xz'),[],[],'floor');
+   hint=`Monte as cinco peças pelos dentes alternados nas quinas e no fundo. Segmentos efetivos: quinas ${n} (${+(sideH/n).toFixed(2)} mm), frente/fundo ${nx} (${+((L-2*t)/nx).toFixed(2)} mm), laterais/fundo ${nz} (${+((W-2*t)/nz).toFixed(2)} mm). Alturas incluem a espessura do fundo. Faça o teste de encaixe em retalho.`;
+ }
  else if(kind==='toolbox'||kind==='carrier'){const endH=H-t;frame({front:low,back:low,left:endH,right:endH});if(kind==='toolbox'){let r=Math.min(16,Math.max(2*t,H*.08));plate('Travessa da alça',innerL,2*r,2*t,H-2*r,W/2-t/2,'xy');if(N>1)plate('Divisória central',innerW,low,t+(L-4*t)/2,t,2*t,'zy');hint='Cole a travessa entre as laterais altas, bem centralizada. A divisória inferior é removível.';}else{part('Divisória com alça',R(innerL,endH),pMap(2*t,t,W/2-t/2,'xy'),[grip(innerL,endH)],[],'inset');if(N>1){for(let i=1;i<N;i++)for(let j=0;j<2;j++)plate('Separador',innerW/2-t/2,low,2*t+innerL*i/N,t,2*t+j*(innerW/2+t/2),'zy');}hint='Cole a divisória central entre as laterais. Encaixe os separadores menores em cada metade.';}}
  else if(kind==='organizer'){frame({front:Math.max(3*t,low),back:H-t,roofSide:true});hint='A frente baixa vai voltada para o acesso. As laterais seguem a inclinação até a traseira.';}
  else if(kind==='stack'){frame({});const a=L-4*t-2*clear,b=W-4*t-2*clear,leg=Math.min(4*t,a/3,b/3);for(let i=0;i<4;i++)plate('Batente inferior '+(i+1),leg,leg,2*t+clear+(i%2?a-leg:0),-t,2*t+clear+(i>1?b-leg:0));hint='Cole os quatro batentes por baixo do fundo. Eles entram no vão de outra caixa igual; teste a folga antes de colar.';}
