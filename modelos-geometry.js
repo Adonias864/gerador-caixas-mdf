@@ -173,6 +173,52 @@ function generate(cfg){
          return holes;
        }
      }
+     // Preserve the original multi-part hearts and scrollwork on shallow walls.
+     // Each original contour is kept intact and moved a few millimetres at most
+     // when necessary to preserve the same material-bridge and perimeter limits.
+     const webMin=Math.max(.85*t,2)+k;
+     const ordered=[0,2,5,3,1,4,6,11,18,7,14,8,15,9,16,10,17,12,13,19];
+     const variants=[];
+     for(const scale of [1,.94,.88,.82,.76,.70])for(const dx of [0,-1,1,-2,2,-3,3,-4,4])for(const dy of [0,-1,1,-2,2,-3,3]){
+       if(Math.hypot(dx,dy)>4.1)continue;
+       variants.push({scale,dx,dy,cost:Math.hypot(dx,dy)+(1-scale)*10});
+     }
+     variants.sort((a,b)=>a.cost-b.cost);
+     const boxOverlap=(a,b)=>{const A=bounds(a),B=bounds(b);return !(A[2]<B[0]||B[2]<A[0]||A[3]<B[1]||B[3]<A[1]);};
+     const compOutline=offset(orient(outline),k/2),compCache=new WeakMap();
+     const compensated=q=>{let cp=compCache.get(q);if(!cp){cp=offset(q,-k/2);compCache.set(q,cp);}return cp;};
+     const safeCut=(q,placed)=>{
+       if(Math.abs(area(q))<1||tooClose(q,outline,margin)||placed.some(p=>tooClose(q,p,webMin)||tooClose(p,q,webMin)))return false;
+       try{
+         validateCut('Vazados ajustados',outline,[...placed.filter(p=>boxOverlap(p,q)),q],[]);
+         const cp=compensated(q);
+         if(Math.abs(area(cp))<1)return false;
+         validateCut('Vazado compensado',cp,[],[]);
+         validateCut('Vazados ajustados compensados',compOutline,[...placed.map(compensated).filter(p=>boxOverlap(p,cp)),cp],[]);
+       }catch{return false;}
+       return true;
+     };
+     let best=null,bestScore=-Infinity;
+     const baseX=(len-2*margin)/184,maxY=(H-t-2*margin)/54;
+     for(const fx of [1,.95,.90])for(const fy of [1,.92,.84]) {
+       const sx=baseX*fx,sy=Math.min(maxY,baseX*1.24)*fy;
+       if(Math.min(sx,sy)<.38)continue;
+       const chosen=[],indices=[];
+       for(const idx of ordered){
+         const raw=orient(pattern[idx].map(([u,v])=>[len/2+u*sx,t+margin+v*sy]));
+         const b=bounds(raw),cx=(b[0]+b[2])/2,cy=(b[1]+b[3])/2;
+         for(const opt of variants){
+           const q=raw.map(([x,y])=>[cx+(x-cx)*opt.scale+opt.dx,cy+(y-cy)*opt.scale+opt.dy]);
+           if(safeCut(q,chosen)){chosen.push(q);indices.push(idx);break;}
+         }
+       }
+       const major=[0,2,5,3].filter(i=>indices.includes(i)).length;
+       const side=[11,18].filter(i=>indices.includes(i)).length;
+       const score=chosen.length+major*4+side*3;
+       if(major>=3&&side>=1&&chosen.length>=12&&score>bestScore){best=chosen;bestScore=score;}
+       if(chosen.length===20&&major===4&&side===2){if(lowProfile!=='simple')lowProfile='detail';return chosen;}
+     }
+     if(best){if(lowProfile!=='simple')lowProfile='detail';return best;}
      // Shallow walls: keep recognizable hearts and arabesques using the original
      // vector motifs, spaced independently rather than squeezing overlapping slits.
      // The original outline and all finger joints are unchanged.
@@ -202,7 +248,7 @@ function generate(cfg){
            const smallW=Math.min(heartW*.52,swirlW*.32),smallH=smallW*.84,smallY=y+swirlH/2+bridge+1+smallH/2;
            if(smallW>=5){add(fit(7,x,smallY,smallW,smallH));add(fit(14,len-x,smallY,smallW,smallH));const leafW=Math.min(smallW*.55,5),leafH=Math.min(smallH*1.25,10),leafX=x+swirlW*.29; if(leafW>=2.5){add(fit(8,leafX,smallY,leafW,leafH));add(fit(15,len-leafX,smallY,leafW,leafH));}}
          }
-         lowProfile=true;return selected;
+         lowProfile='simple';return selected;
        }
      }
      throw Error('Os vazados da referência precisam de mais espaço para manter as pontes de MDF. Aumente as dimensões ou reduza a espessura.');
@@ -367,6 +413,6 @@ function generate(cfg){
    hint='Dobradiça com orelhas intercaladas e furo comum para haste metálica. Confirme alinhamento e diâmetro em retalho; a haste e os parafusos são externos.';dims=[a,2*b,earH+t];axisY=t+earH-2*t;axisZ=b;motion='leaf';
  }
  if(!pieces.length)throw Error('Nenhuma peça gerada.');
- return {...(lowProfile?{lowProfile:true}:{}),pieces,panels,blocks,l:dims[0],w:dims[1],h:dims[2],t,body:H-t,count:1,lid:'fit',join:'glue',static:motion==='none',motion,hint,dims,axisY,axisZ};
+ return {...(lowProfile?{lowProfile:true,lowProfileMode:lowProfile}:{}),pieces,panels,blocks,l:dims[0],w:dims[1],h:dims[2],t,body:H-t,count:1,lid:'fit',join:'glue',static:motion==='none',motion,hint,dims,axisY,axisZ};
 }
 if(typeof module!=='undefined')module.exports={generate,modelInfo,glyphLoops,area};
