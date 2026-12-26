@@ -25,7 +25,7 @@ function orient(poly){return area(poly)<0?poly.slice().reverse():poly;}
 function validateCut(label,outer,holes,round){
  const inside=(p,a)=>{let c=false;for(let i=0,j=a.length-1;i<a.length;j=i++){let u=a[i],v=a[j];if((u[1]>p[1])!==(v[1]>p[1])&&p[0]<(v[0]-u[0])*(p[1]-u[1])/(v[1]-u[1])+u[0])c=!c;}return c;};
  const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
- const intersects=(a,b,c,d)=>cross(a,b,c)*cross(a,b,d)<-1e-7&&cross(c,d,a)*cross(c,d,b)<-1e-7;
+ const intersects=(a,b,c,d)=>{if(Math.max(a[0],b[0])<Math.min(c[0],d[0])||Math.max(c[0],d[0])<Math.min(a[0],b[0])||Math.max(a[1],b[1])<Math.min(c[1],d[1])||Math.max(c[1],d[1])<Math.min(a[1],b[1]))return false;return cross(a,b,c)*cross(a,b,d)<-1e-7&&cross(c,d,a)*cross(c,d,b)<-1e-7;};
  const crossing=(a,b)=>a.some((p,i)=>b.some((q,j)=>intersects(p,a[(i+1)%a.length],q,b[(j+1)%b.length])));
  const all=[...holes,...round.map(([x,y,r])=>circle(x,y,r,32))];
  for(let i=0;i<all.length;i++){const p=all[i];if(p.some(pt=>!inside(pt,outer))||crossing(p,outer))throw Error(label+': abertura fora da peça. Aumente as medidas ou reduza os recortes.');for(let j=0;j<i;j++)if(crossing(p,all[j])||inside(p[0],all[j])||inside(all[j][0],p))throw Error(label+': aberturas sobrepostas. Ajuste as dimensões e espessura.');}
@@ -144,7 +144,12 @@ function generate(cfg){
      const margin=Math.max(1.6*t,4)+k;
      const by=Math.min((H-t-2*margin)/54,(sideH-t-margin)/43);
      const dist=(p,a,b)=>{let dx=b[0]-a[0],dy=b[1]-a[1],u=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-u*dx,p[1]-a[1]-u*dy);};
-     const nearest=(a,b)=>{let d=Infinity;for(const p of a)for(let i=0;i<b.length;i++)d=Math.min(d,dist(p,b[i],b[(i+1)%b.length]));return d;};
+     // Threshold-only distance test; skip bounding boxes and segments that cannot be close.
+     // Uses the same exact point-to-segment distance and the same strict minimum as before.
+     const boundsCache=new WeakMap(),edgesCache=new WeakMap();
+     const bounds=p=>{let q=boundsCache.get(p);if(!q){q=[Infinity,Infinity,-Infinity,-Infinity];for(const [x,y] of p){q[0]=Math.min(q[0],x);q[1]=Math.min(q[1],y);q[2]=Math.max(q[2],x);q[3]=Math.max(q[3],y);}boundsCache.set(p,q);}return q;};
+     const edges=p=>{let e=edgesCache.get(p);if(!e){e=p.map((a,i)=>{const b=p[(i+1)%p.length];return [a,b,Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])];});edgesCache.set(p,e);}return e;};
+     const tooClose=(a,b,limit)=>{const A=bounds(a),B=bounds(b);if(A[2]+limit<B[0]||B[2]+limit<A[0]||A[3]+limit<B[1]||B[3]+limit<A[1])return false;const ee=edges(b);for(const p of a){for(const [u,v,x0,y0,x1,y1] of ee){if(p[0]<x0-limit||p[0]>x1+limit||p[1]<y0-limit||p[1]>y1+limit)continue;if(dist(p,u,v)<limit)return true;}}return false;};
      // Scale the original pattern as a whole. Never swap it for an unrelated
      // template. At small sizes, warn rather than silently change the motifs.
      for(const compact of [false,true])for(const fx of [1,.97,.94,.91])for(const fy of [1,.97,.94,.91,.88,.85,.82]){
@@ -154,8 +159,8 @@ function generate(cfg){
        const raw=motif.map(q=>orient(q.map(([u,v])=>[len/2+u*sx,dy+v*sy])));
        for(const inset of [0,.18,.34,.49]){
          const holes=inset?raw.map(q=>offset(q,-inset)):raw;
-         if(holes.some(q=>Math.abs(area(q))<1||nearest(q,previousOutline)<margin||nearest(q,outline)<margin))continue;
-         let safe=true;for(let i=0;i<holes.length&&safe;i++)for(let j=0;j<i;j++)if(Math.min(nearest(holes[i],holes[j]),nearest(holes[j],holes[i]))<Math.max(.85*t,2)+k){safe=false;break;}
+         if(holes.some(q=>Math.abs(area(q))<1||tooClose(q,previousOutline,margin)||tooClose(q,outline,margin)))continue;
+         let safe=true;for(let i=0;i<holes.length&&safe;i++)for(let j=0;j<i;j++)if((tooClose(holes[i],holes[j],Math.max(.85*t,2)+k)||tooClose(holes[j],holes[i],Math.max(.85*t,2)+k))){safe=false;break;}
          if(!safe)continue;
          try{
            validateCut('Arabescos',previousOutline,holes,[]);
@@ -171,14 +176,10 @@ function generate(cfg){
      throw Error('Os vazados da referência precisam de mais espaço para manter as pontes de MDF. Aumente as dimensões ou reduza a espessura.');
    }
    const hearts=romantic?null:heartPoly();
-   for(const [label,pos] of [['Traseira curva',0],['Frente curva',W-t]]){
-     const outline=wallShape(L,true,xs,true);
-     part(label,outline,pMap(0,0,pos,'xy'),romantic?romanticCuts(L,outline,wallShape(L,true,xs,true,true)):hearts,[],'wood');
-   }
-   for(const [label,pos] of [['Lateral esquerda',0],['Lateral direita',L-t]]){
-     const outline=wallShape(W,false,zs,romantic);
-     part(label,outline,pMap(pos,0,0,'zy'),romantic?romanticCuts(W,outline,wallShape(W,false,zs,true,true)):[],[],'side');
-   }
+   const frontOutline=wallShape(L,true,xs,true),frontCuts=romantic?romanticCuts(L,frontOutline,wallShape(L,true,xs,true,true)):hearts;
+   for(const [label,pos] of [['Traseira curva',0],['Frente curva',W-t]])part(label,frontOutline,pMap(0,0,pos,'xy'),frontCuts,[],'wood');
+   const sideOutline=wallShape(W,false,zs,romantic),sideCuts=romantic?romanticCuts(W,sideOutline,wallShape(W,false,zs,true,true)):[];
+   for(const [label,pos] of [['Lateral esquerda',0],['Lateral direita',L-t]])part(label,sideOutline,pMap(pos,0,0,'zy'),sideCuts,[],'side');
    const floor=[];
    function floorEdge(a,b,normal,slots,axis){floor.push(a);for(const [u,v] of slots){const f=q=>axis===0?[q,a[1]]:[a[0],q],p=f(u),r=f(v);floor.push(p,[p[0]+normal[0]*t,p[1]+normal[1]*t],[r[0]+normal[0]*t,r[1]+normal[1]*t],r);}floor.push(b);}
    floorEdge([t,t],[L-t,t],[0,-1],xs,0);floorEdge([L-t,t],[L-t,W-t],[1,0],zs,1);floorEdge([L-t,W-t],[t,W-t],[0,1],xs.slice().reverse().map(([a,b])=>[b,a]),0);floorEdge([t,W-t],[t,t],[-1,0],zs.slice().reverse().map(([a,b])=>[b,a]),1);
