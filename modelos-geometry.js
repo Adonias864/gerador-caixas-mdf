@@ -14,7 +14,8 @@ const modelInfo={
  numbers:['Caixa em forma de número','Paredes com linguetas embaixo e em cima, presas por anéis de contorno.'],
  divider:['Divisórias cruzadas','Grade de separadores com rasgos complementares até meia altura.'],
  hinge:['Dobradiça avulsa','Duas bases de fixação e orelhas intercaladas para eixo metálico.'],
- decor:['Bandeja decorativa com coração','Como na referência: frente e traseira curvas, recortes de coração e quatro quinas com dentes de encaixe.']
+ decor:['Bandeja decorativa com coração','Como na referência: frente e traseira curvas, recortes de coração e quatro quinas com dentes de encaixe.'],
+ romantic:['Bandeja romântica vazada','Quatro paredes onduladas com corações vazados, arabescos e dentes de encaixe na base e nas quinas.']
 };
 const R=(w,h)=>[[0,0],[w,0],[w,h],[0,h]], translate=(p,x,y)=>p.map(([u,v])=>[u+x,v+y]);
 const circle=(x,y,r,n=64,ry=r)=>Array.from({length:n},(_,i)=>[x+r*Math.cos(i*2*Math.PI/n),y+ry*Math.sin(i*2*Math.PI/n)]);
@@ -81,7 +82,9 @@ function generate(cfg){
  const oval=(x,y,rx,ry)=>circle(x,y,rx,48,ry);
  function grip(w,h){let rx=Math.min(w*.27,45),ry=Math.min(h*.13,8);if(h<6*t||rx<2*t||ry<.6*t)throw Error('Aumente a altura da alça.');return oval(w/2,h*.77,rx,ry);}
  if(kind==='tray'){frame({front:low,back:low,left:H-t,right:H-t,sideCut:[grip(W-2*t,H-t)]});hint='Encaixe as quatro paredes pelos dentes nas quinas e pelas linguetas nos rasgos do fundo. Cole as uniões fixas. As duas laterais altas têm alças vazadas.';}
- else if(kind==='decor'){
+ else if(kind==='decor'||kind==='romantic'){
+   const romantic=kind==='romantic';
+   let compactPattern=false, simplePattern=false;
    const {sideH=37,tooth=10,heart=28}=cfg;
    if(![sideH,tooth,heart].every(Number.isFinite)||sideH<Math.max(3*t,12)||sideH>=H||H-sideH<2||tooth<2*t||heart<0)throw Error('A altura lateral precisa ser menor que a altura total, e a largura dos dentes deve ter pelo menos duas espessuras.');
    if(Math.min(L,W)<8*t)throw Error('Aumente a largura e a profundidade para os encaixes.');
@@ -92,13 +95,27 @@ function generate(cfg){
    const xs=spans(L,nx),zs=spans(W,nz);
    // Front and rear have matching curved crowns and the heart cutout from the reference.
    const smooth=x=>x*x*(3-2*x),crest=x=>{const u=2*Math.min(x/L,1-x/L);const rise=u<.14?.14*smooth(u/.14):.14+.86*smooth((u-.14)/.86);return sideH+(H-sideH)*rise;};
-   const crown=Array.from({length:79},(_,i)=>{const x=L*(79-i)/80;return [x,crest(x)];});
    const trimDuplicates=p=>p.filter((q,i)=>i===0||Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>1e-8);
+   const waveStops=[[0,0],[.10,.15],[.18,.08],[.39,1],[.50,.64],[.61,1],[.82,.08],[.90,.15],[1,0]];
+   function wave(x,len){
+     const u=Math.max(0,Math.min(1,(x-t)/(len-2*t)));
+     let i=1;while(i<waveStops.length-1&&u>waveStops[i][0])i++;
+     const [a,h]=waveStops[i-1],[b,j]=waveStops[i];
+     return sideH+(H-sideH)*(h+(j-h)*smooth((u-a)/(b-a)));
+   }
    function wallShape(len,outer,slots,curved){
      const edge=(i,right)=>(right?len:0)+(right?-1:1)*((i%2===0)===outer?0:t);
      const p=[[edge(0,false),0],...slots.flatMap(([a,b])=>[[a,0],[a,t],[b,t],[b,0]]),[edge(0,true),0]];
      for(let i=1;i<n;i++)p.push([edge(i-1,true),sideH*i/n],[edge(i,true),sideH*i/n]);
-     p.push([edge(n-1,true),sideH]);if(curved)p.push(...crown);p.push([edge(n-1,false),sideH]);
+     p.push([edge(n-1,true),sideH]);
+     if(curved){
+       if(romantic){
+         // Preserve the shared corner height; both top crowns begin inside the corner joint.
+         const xx=[...new Set([...Array.from({length:81},(_,i)=>i/80),...waveStops.map(q=>q[0])])].sort((a,b)=>b-a);
+         p.push(...xx.map(u=>{const x=t+(len-2*t)*u;return [x,wave(x,len)];}));
+       }else p.push(...Array.from({length:79},(_,i)=>{const x=L*(79-i)/80;return [x,crest(x)];}));
+     }
+     p.push([edge(n-1,false),sideH]);
      for(let i=n-1;i>0;i--)p.push([edge(i,false),sideH*i/n],[edge(i-1,false),sideH*i/n]);
      return trimDuplicates(p);
    }
@@ -115,14 +132,74 @@ function generate(cfg){
      if(y0<t+2*t||margin<2*t)throw Error('Coração muito grande para esta altura. Reduza a largura do coração ou aumente a altura da bandeja.');
      return [loop];
    }
-   const hearts=heartPoly();
-   for(const [label,pos] of [['Traseira curva',0],['Frente curva',W-t]])part(label,wallShape(L,true,xs,true),pMap(0,0,pos,'xy'),hearts,[],'wood');
-   for(const [label,pos] of [['Lateral esquerda',0],['Lateral direita',L-t]])part(label,wallShape(W,false,zs,false),pMap(pos,0,0,'zy'),[],[],'side');
+   function romanticCuts(len,outline){
+     // Closed, independent stencil holes: no loose MDF islands. Two open heart ribbons
+     // keep their centres connected to the wall, while the heart-shaped holes and
+     // curved foliage are independent cuts. Scale as a group to maintain ligaments.
+     const bez=(seg,n=14)=>seg.flatMap(([a,b,c,d])=>Array.from({length:n},(_,i)=>{const u=i/n,v=1-u;return [0,1].map(j=>v*v*v*a[j]+3*v*v*u*b[j]+3*v*u*u*c[j]+u*u*u*d[j]);}));
+     const heartShape=bez([[[0,-1],[-.36,-.65],[-1,-.12],[-1,.42]],[[-1,.42],[-1,1.12],[-.37,1.15],[0,.50]],[[0,.50],[.37,1.15],[1,1.12],[1,.42]],[[1,.42],[1,-.12],[.36,-.65],[0,-1]]],18);
+     const heart=(x,y,w,h)=>heartShape.map(q=>[x+q[0]*w/2,y+q[1]*h/2]);
+     // Open at the upper right/left: leaving a material bridge to the heart centre.
+     function ribbon(x,y,w,h,flip=false){
+       let outer=heart(x,y,w,h),inner=heart(x,y,w-9,h-9);
+       let ids=Array.from({length:outer.length-8},(_,i)=>(i+49)%outer.length);
+       let a=ids.map(i=>outer[i]),b=ids.slice().reverse().map(i=>inner[i]);
+       let pts=[...a,...b];
+       if(flip)pts=pts.map(([u,v])=>[2*x-u,v]);
+       return pts;
+     }
+     const leaf=(x,y,w,h,tilt)=>{const p=bez([[[0,-1],[-.62,-.44],[-1,.24],[0,1]],[[0,1],[1,.24],[.62,-.44],[0,-1]]],18);const c=Math.cos(tilt),sn=Math.sin(tilt);return p.map(([u,v])=>{u*=w/2;v*=h/2;return [x+u*c-v*sn,y+u*sn+v*c];});};
+     function scroll(){
+       // The long tapered flourish has rounded turns and is cut as a single opening.
+       return bez([[[43,8],[52,4],[59,4],[66,7]],[[66,7],[76,12],[78,21],[71,23]],[[71,23],[65,25],[61,19],[65,16]],[[65,16],[68,14],[69,17],[67,18]],[[67,18],[70,20],[72,17],[70,14]],[[70,14],[64,8],[56,9],[43,8]]],12);
+     }
+     const half=[heart(64,36,14,14),leaf(45,29,6,17,-.40),leaf(55,26,5,9,.5),scroll()];
+     const pattern=[ribbon(-18,27,36,40),ribbon(22,23,30,33,true),...half,...half.map(q=>q.map(([x,y])=>[-x,y]))];
+     const margin=Math.max(1.7*t,4)+k;
+     const s0=Math.min((len-2*margin)/162,(H-2*margin-t)/54,(sideH-margin-t)/46);
+     if(s0<.32)throw Error('Aumente as medidas para manter o desenho vazado resistente.');
+     // Maintain width of the panel with gentle horizontal stretching on wide faces.
+     // Check clearances against the real outline and every other opening before export.
+     const dist=(p,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],u=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(p[0]-a[0]-u*dx,p[1]-a[1]-u*dy);};
+     const nearest=(a,b)=>{let d=Infinity;for(const p of a)for(let i=0;i<b.length;i++)d=Math.min(d,dist(p,b[i],b[(i+1)%b.length]));return d;};
+     // On unusually small/thick boxes it is safer to use a simpler four-heart
+     // pattern rather than leave brittle tiny ornamental bridges.
+     for(const style of ['full','flourish','hearts']){
+       const simple=style==='hearts';
+       const template=simple?[heart(-39,26,28,28),heart(39,26,28,28),heart(-71,22,14,14),heart(71,22,14,14)]:style==='flourish'?pattern.filter((_,i)=>[0,1,2,5,6,9].includes(i)):pattern;
+       for(const factor of [1,.93,.86,.79]){
+         const sy=s0*factor,sx=Math.min((len-2*margin)/162,sy*1.55)*factor;
+         const hmax=Math.max(...template.flat().map(p=>p[1]))*sy;
+         const dy=Math.max(t+margin,(sideH-hmax)/2+t*.4);
+         const holes=template.map(q=>q.map(([x,y])=>[len/2+x*sx,dy+y*sy]));
+         if(!simple&&Math.min(sx,sy)*4<Math.max(k*2.5,1.5))continue;
+         try{
+           validateCut('Arabescos',outline,holes,[]);
+           // A kerf offset may pinch a very fine flourish; reject instead of exporting an invalid loop.
+           for(const q of holes){validateCut('Vazado',q,[],[]);validateCut('Vazado compensado',offset(orient(q),-k/2),[],[]);}
+           validateCut('Arabescos compensados',offset(orient(outline),k/2),holes.map(q=>offset(orient(q),-k/2)),[]);
+         }catch{continue;}
+         if(holes.some(q=>nearest(q,outline)<margin))continue;
+         let safe=true;for(let i=0;i<holes.length;i++)for(let j=0;j<i;j++)if(Math.min(nearest(holes[i],holes[j]),nearest(holes[j],holes[i]))<Math.max(t*1.35,2)+k)safe=false;
+         if(safe){if(style!=='full')compactPattern=true;if(simple)simplePattern=true;return holes;}
+       }
+     }
+     throw Error('O MDF é espesso demais para estes vazados. Aumente as dimensões ou reduza a espessura.');
+   }
+   const hearts=romantic?null:heartPoly();
+   for(const [label,pos] of [['Traseira curva',0],['Frente curva',W-t]]){
+     const outline=wallShape(L,true,xs,true);
+     part(label,outline,pMap(0,0,pos,'xy'),romantic?romanticCuts(L,outline):hearts,[],'wood');
+   }
+   for(const [label,pos] of [['Lateral esquerda',0],['Lateral direita',L-t]]){
+     const outline=wallShape(W,false,zs,romantic);
+     part(label,outline,pMap(pos,0,0,'zy'),romantic?romanticCuts(W,outline):[],[],'side');
+   }
    const floor=[];
    function floorEdge(a,b,normal,slots,axis){floor.push(a);for(const [u,v] of slots){const f=q=>axis===0?[q,a[1]]:[a[0],q],p=f(u),r=f(v);floor.push(p,[p[0]+normal[0]*t,p[1]+normal[1]*t],[r[0]+normal[0]*t,r[1]+normal[1]*t],r);}floor.push(b);}
    floorEdge([t,t],[L-t,t],[0,-1],xs,0);floorEdge([L-t,t],[L-t,W-t],[1,0],zs,1);floorEdge([L-t,W-t],[t,W-t],[0,1],xs.slice().reverse().map(([a,b])=>[b,a]),0);floorEdge([t,W-t],[t,t],[-1,0],zs.slice().reverse().map(([a,b])=>[b,a]),1);
    const fp=trimDuplicates(floor);if(Math.hypot(fp[0][0]-fp.at(-1)[0],fp[0][1]-fp.at(-1)[1])<1e-8)fp.pop();part('Fundo dentado',fp,pMap(0,0,0,'xz'),[],[],'floor');
-   hint=`Monte as cinco peças pelos dentes alternados nas quinas e no fundo. Segmentos efetivos: quinas ${n} (${+(sideH/n).toFixed(2)} mm), frente/fundo ${nx} (${+((L-2*t)/nx).toFixed(2)} mm), laterais/fundo ${nz} (${+((W-2*t)/nz).toFixed(2)} mm). Alturas incluem a espessura do fundo. Faça o teste de encaixe em retalho.`;
+   hint=`${romantic?'Os recortes são vazados; as fitas abertas mantêm o centro do coração unido ao MDF. '+(simplePattern?'Em paredes menores, o desenho é simplificado para corações inteiros, preservando o material. ':compactPattern?'As paredes mais estreitas usam menos arabescos para preservar o material. ':''):''}Monte as cinco peças pelos dentes alternados nas quinas e no fundo. Segmentos efetivos: quinas ${n} (${+(sideH/n).toFixed(2)} mm), frente/fundo ${nx} (${+((L-2*t)/nx).toFixed(2)} mm), laterais/fundo ${nz} (${+((W-2*t)/nz).toFixed(2)} mm). Alturas incluem a espessura do fundo. Faça o teste de encaixe em retalho.`;
  }
  else if(kind==='toolbox'||kind==='carrier'){
    const endH=H-t,centerZ=W/2-t,centerX=innerL;
