@@ -110,15 +110,31 @@ function meshBox(model,cfg,amount){
     const ys=[...new Set(outlines.flatMap(o=>o.map(p=>p[1])).map(y=>Math.round(y*1e8)/1e8))].sort((a,b)=>a-b);
     const edges=outlines.flatMap(o=>o.map((p,i)=>[p,o[(i+1)%o.length]]));
     const lights=plane==='xz'?(id==='tampa'?[.88,1.05]:[.75,1.02]):plane==='xy'?(id==='tras'?[.92,.72]:[.73,.98]):(id==='esq'?[.92,.72]:id==='dir'?[.72,.88]:[.83,.9]);
+    // Merge adjacent scan bands bounded by the same two original straight edges.
+    // The resulting trapezoid covers exactly the same region, with far fewer faces.
+    let active=new Map();
+    const spans=edges.map(([u,v],edge)=>({edge,lo:Math.min(u[1],v[1]),hi:Math.max(u[1],v[1])})).filter(e=>e.hi>e.lo);
+    const starts=spans.slice().sort((a,b)=>a.lo-b.lo),ends=spans.slice().sort((a,b)=>a.hi-b.hi);
+    const live=new Set();let si=0,ei=0;
+    const emitSpan=s=>{const q=[[s.la,s.a],[s.ra,s.a],[s.rb,s.b],[s.lb,s.b]];face(q.map(p=>to(p,0)),color,lights[0],move,id);face(q.map(p=>to(p,t)),color,lights[1],move,id);};
     for(let i=1;i<ys.length;i++){
-      const a=ys[i-1],b=ys[i],mid=(a+b)/2;if(b-a<1e-7)continue;
-      const cuts=edges.filter(([u,v])=>(u[1]>mid)!==(v[1]>mid)).map(([u,v])=>{const X=y=>u[0]+(v[0]-u[0])*(y-u[1])/(v[1]-u[1]);return {x:X(mid),a:X(a),b:X(b)};}).sort((u,v)=>u.x-v.x);
+      const a=ys[i-1],b=ys[i],mid=(a+b)/2;
+      if(b-a<1e-7){for(const s of active.values())emitSpan(s);active.clear();continue;}
+      const cuts=[];
+      while(si<starts.length&&starts[si].lo<=mid)live.add(starts[si++].edge);
+      while(ei<ends.length&&ends[ei].hi<=mid)live.delete(ends[ei++].edge);
+      for(const edge of live){const [u,v]=edges[edge];const X=y=>u[0]+(v[0]-u[0])*(y-u[1])/(v[1]-u[1]);cuts.push({edge,x:X(mid),a:X(a),b:X(b)});}
+      cuts.sort((u,v)=>u.x-v.x||u.edge-v.edge);
+      const next=new Map();
       for(let j=0;j+1<cuts.length;j+=2){
-        const l=cuts[j],r=cuts[j+1],q=[[l.a,a],[r.a,a],[r.b,b],[l.b,b]];
-        face(q.map(p=>to(p,0)),color,lights[0],move,id);
-        face(q.map(p=>to(p,t)),color,lights[1],move,id);
+        const l=cuts[j],r=cuts[j+1],key=l.edge+':'+r.edge;
+        const old=active.get(key);
+        if(old&&old.b===a){old.b=b;old.lb=l.b;old.rb=r.b;next.set(key,old);active.delete(key);}
+        else next.set(key,{a,b,la:l.a,ra:r.a,lb:l.b,rb:r.b});
       }
+      for(const s of active.values())emitSpan(s);active=next;
     }
+    for(const s of active.values())emitSpan(s);
     for(const outline of outlines)for(let j=0;j<outline.length;j++){
       const a=outline[j],b=outline[(j+1)%outline.length],dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);if(len<1e-7)continue;
       const light=.9+.14*dy/len+.08*dx/len;
@@ -289,7 +305,7 @@ function initBoxView(canvas){
     if(e.key==='+'||e.key==='-'){e.preventDefault();scale(e.key==='+'?1.15:1/1.15);}
   });
   if(typeof ResizeObserver==='function')new ResizeObserver(render).observe(canvas);
-  return {show(m,cfg,amt){if(framedModel!==m){frame=motionFrame(m,cfg);framedModel=m;}mesh=meshBox(m,cfg,amt);render();},spin,scale,top(){pitch=1.43;yaw=0;render();},reset(){pitch=.78;yaw=.7;zoom=1;render();}};
+  return {show(m,cfg,amt,prepared){if(framedModel!==m){if(m.static){mesh=prepared?.mesh||meshBox(m,cfg,amt);frame=prepared?.frame||frameFor(mesh);}else{frame=motionFrame(m,cfg);mesh=meshBox(m,cfg,amt);}framedModel=m;}else if(!m.static)mesh=meshBox(m,cfg,amt);render();},spin,scale,top(){pitch=1.43;yaw=0;render();},reset(){pitch=.78;yaw=.7;zoom=1;render();}};
 }
 
 function sheetContours(sheet){
