@@ -32,8 +32,8 @@ body{background:#eff2f6;color:#182638;--ink:#182638;--line:#d5dde8;--accent:#204
 .stage{background:radial-gradient(ellipse at 50% 40%,#fff 0%,#f1f3f6 60%,#e2e6ec 100%);isolation:isolate}
 .stage::before{background:radial-gradient(ellipse at 50% 81%,#25334236 0%,#3442511c 18%,transparent 48%);mask-image:none}
 .stage-badge{background:#fff;color:#34465b;border:1px solid #d5deeb}
-#boxView{height:clamp(350px,58vh,620px)}
-@media(max-width:780px){#boxView{height:340px}}
+#boxView{height:clamp(460px,75vh,820px)}
+@media(max-width:780px){#boxView{height:clamp(420px,62vh,620px)}}
 </style></head><body>
 <header><span class="mark">MDF</span><strong>Gerador de caixas</strong><small>SVG · DXF · PDF</small></header>
 <main><div class="introbar"><div><h1>Gerador de caixas MDF</h1><p class="intro">Ajuste a caixa, confira a montagem e baixe as peças para corte.</p></div><span class="cad-tag">OFICINA DIGITAL</span></div>
@@ -67,6 +67,6 @@ body{background:#eff2f6;color:#182638;--ink:#182638;--line:#d5dde8;--accent:#204
  <p class="hint model-note" id="hingeNote" hidden>Dobradiças externas ilustrativas. As ferragens não fazem parte do SVG.</p>
 </div>
 <div class="foot-actions"><div class="sheet-nav" id="sheets"><button id="prev" aria-label="Chapa anterior">‹</button><span class="meta" id="page"></span><button id="next" aria-label="Próxima chapa">›</button></div><div class="exports"><button class="primary" id="download">Baixar SVG</button><button class="reset" id="dxf">DXF</button><button class="reset" id="pdf">PDF</button></div></div>
-<p class="assembly" id="assembly"></p>
+<p class="assembly" id="assembly" hidden></p>
 </section></div></main>
 <script>/*__APP__*/</script></body></html>
