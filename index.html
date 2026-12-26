@@ -32,8 +32,8 @@ body{background:#eff2f6;color:#182638;--ink:#182638;--line:#d5dde8;--accent:#204
 .stage{background:radial-gradient(ellipse at 50% 40%,#fff 0%,#f1f3f6 60%,#e2e6ec 100%);isolation:isolate}
 .stage::before{background:radial-gradient(ellipse at 50% 81%,#25334236 0%,#3442511c 18%,transparent 48%);mask-image:none}
 .stage-badge{background:#fff;color:#34465b;border:1px solid #d5deeb}
-#boxView{height:clamp(350px,58vh,620px)}
-@media(max-width:780px){#boxView{height:340px}}
+#boxView{height:clamp(460px,75vh,820px)}
+@media(max-width:780px){#boxView{height:clamp(420px,62vh,620px)}}
 .model-nav{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}.model-nav a{color:#204fbd;border:1px solid #c6d5ed;padding:10px 14px;text-decoration:none;border-radius:9px;font-weight:750;background:white}.model-nav a[aria-current="page"]{background:#204fbd;color:white}.model-nav a:hover{border-color:#204fbd}.model-nav a:focus-visible{outline:3px solid #bf6500}.model-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-bottom:17px}.model-card{padding:10px 9px;min-height:58px;border:1px solid #cad6e9;border-radius:9px;background:#fff;color:#233857;text-align:left;font-weight:700;font-size:.84rem;display:flex;gap:7px;align-items:center}.model-card[aria-pressed="true"]{color:#fff;background:#204fbd;border-color:#204fbd}.model-card span{font-size:1.25rem}.model-intro{margin-bottom:12px}.chip{display:inline-block;background:#e4ecff;color:#244a99;font-weight:800;font-size:.73rem;padding:3px 7px;border-radius:4px;margin-left:5px}.notice{border-left:3px solid #d7a144;padding:8px 10px;background:#fff7e7;color:#79551a;border-radius:5px;margin:10px 0;font-size:.85rem}.model-list-toggle{display:none}@media(max-width:780px){.model-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:245px;overflow:auto;padding:2px}.model-card{min-height:48px}.model-nav a{font-size:.82rem}.grid>section{grid-row:auto}.grid{display:flex;flex-direction:column}.grid>section,.grid>form{width:100%}.model-list-toggle{display:block}}</style></head><body>
 <header><span class="mark">MDF</span><strong>Gerador de caixas</strong><small>SVG · DXF · PDF</small></header>
 <main><div class="introbar"><div><h1>Gerador de caixas MDF</h1><p class="intro">Ajuste a caixa, confira a montagem e baixe as peças para corte.</p></div><span class="cad-tag">OFICINA DIGITAL</span></div>
@@ -67,7 +67,7 @@ body{background:#eff2f6;color:#182638;--ink:#182638;--line:#d5dde8;--accent:#204
  <p class="hint model-note" id="hingeNote" hidden>Dobradiças externas ilustrativas. As ferragens não fazem parte do SVG.</p>
 </div>
 <div class="foot-actions"><div class="sheet-nav" id="sheets"><button id="prev" aria-label="Chapa anterior">‹</button><span class="meta" id="page"></span><button id="next" aria-label="Próxima chapa">›</button></div><div class="exports"><button class="primary" id="download">Baixar SVG</button><button class="reset" id="dxf">DXF</button><button class="reset" id="pdf">PDF</button></div></div>
-<p class="assembly" id="assembly"></p>
+<p class="assembly" id="assembly" hidden></p>
 </section></div></main>
 <script>'use strict';
 const base={l:160,w:110,h:80,t:3,lid:'fit',join:'normal',clear:.4,skirt:14,pin:3,hclear:.25,over:0,restSides:true,frontTab:false,finger:9,minf:3,k:0,bw:400,bh:400,gap:4};
