@@ -755,15 +755,18 @@ function render(){
  $('hingeNote').hidden=!['hinge','built'].includes(cfg.lid);
  $('hingeNote').textContent=cfg.lid==='built'?'Sem ferragens. O furo mantém uma margem geométrica de pelo menos 1,49× a espessura até qualquer recorte. Faça um teste físico antes de cortar a caixa.':'Dobradiças externas ilustrativas. As ferragens não fazem parte do SVG.';
  $('stageBadge').textContent=lidTypes[cfg.lid][0];if(showModel)updateModel();
- $('stats').textContent=sheets.length?model.pieces.length+' peças • '+sheets.length+(sheets.length===1?' chapa':' chapas')+' • Externas: '+[cfg.l,cfg.w,cfg.h].map(showLength).join(' × ')+' '+unitName():'';
+ $('stats').textContent=editing?'Atualizando medidas…':sheets.length?model.pieces.length+' peças • '+sheets.length+(sheets.length===1?' chapa':' chapas')+' • Externas: '+[cfg.l,cfg.w,cfg.h].map(showLength).join(' × ')+' '+unitName():'';
  $('sheets').hidden=!sheets.length;
  $('page').textContent=sheets.length?'Chapa '+(index+1)+' de '+sheets.length:'';
  $('prev').disabled=index===0;$('next').disabled=index>=sheets.length-1;
- for(const id of ['download','dxf','pdf'])$(id).disabled=!sheets.length;
+ for(const id of ['download','dxf','pdf'])$(id).disabled=editing||!sheets.length;
  $('download').textContent=sheets.length>1?'Baixar SVG desta chapa':'Baixar SVG';
  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===view)));
 }
+let refreshTimer=null,editing=false;
+function scheduleRefresh(){clearTimeout(refreshTimer);editing=true;$('stats').textContent='Atualizando medidas…';for(const id of ['download','dxf','pdf'])$(id).disabled=true;refreshTimer=setTimeout(()=>refresh(),220);}
 function refresh(resetIndex=true){
+ clearTimeout(refreshTimer);refreshTimer=null;editing=false;
  cfg={lid:$('lid').value,join:$('join').value,lidRimVersion:2,restSides:$('restSides').checked,frontTab:$('frontTab').checked};
  $('integratedOptions').hidden=cfg.lid!=='built';
  for(const [k,el] of Object.entries(inputs))cfg[k]=el.valueAsNumber*unitFactor(k);
@@ -792,7 +795,7 @@ function refresh(resetIndex=true){
  render();
 }
 $('settings').addEventListener('submit',e=>e.preventDefault());
-$('settings').addEventListener('input',()=>refresh());
+$('settings').addEventListener('input',scheduleRefresh);
 $('settings').addEventListener('reset',e=>{
  e.preventDefault();measureUnit='cm';dimMode='outer';layout='packed';
  displayFields(modelDefault);$('restSides').checked=true;$('frontTab').checked=false;$('lid').value=modelDefault.lid;$('join').value=modelDefault.join;refresh();
@@ -804,7 +807,7 @@ $('prev').onclick=()=>{if(index>0){index--;render();}};
 $('next').onclick=()=>{if(index+1<sheets.length){index++;render();}};
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render();});
 function exportCut(ext,fn,type){
- if(!sheets.length)return;
+ if(editing||!sheets.length)return;
  const a=document.createElement('a'),blob=new Blob([fn(sheets[index],cfg.bw,cfg.bh)],{type});
  const url=URL.createObjectURL(blob);a.href=url;
  a.download='caixa-mdf-'+[cfg.l,cfg.w,cfg.h].map(n=>n/10).join('x')+'cm'+'-'+cfg.lid+'-'+cfg.join+'-chapa-'+(index+1)+'.'+ext;
