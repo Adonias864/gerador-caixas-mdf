@@ -98,8 +98,8 @@ function generate(cfg){
    const trimDuplicates=p=>p.filter((q,i)=>i===0||Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1])>1e-8);
    // Broad symmetric scallops, with their valleys raised to soften the silhouette.
    const crownStops=len=>len>=Math.max(L,W)*.82&&len-2*t>=12*t
-     ? [[0,0],[.11,.62],[.22,.30],[.30,.67],[.38,.32],[.50,1],[.62,.32],[.70,.67],[.78,.30],[.89,.62],[1,0]]
-     : [[0,0],[.17,.66],[.32,.31],[.50,1],[.68,.31],[.83,.66],[1,0]];
+     ? [[0,0],[.11,.76],[.22,.22],[.30,.80],[.38,.27],[.50,1],[.62,.27],[.70,.80],[.78,.22],[.89,.76],[1,0]]
+     : [[0,0],[.17,.78],[.32,.24],[.50,1],[.68,.24],[.83,.78],[1,0]];
    function wave(x,len,waveStops){
      const u=Math.max(0,Math.min(1,(x-t)/(len-2*t)));
      let i=1;while(i<waveStops.length-1&&u>waveStops[i][0])i++;
