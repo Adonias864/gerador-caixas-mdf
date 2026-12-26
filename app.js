@@ -2,13 +2,16 @@ const $=id=>document.getElementById(id);
 const inputs={};
 const modelDefault={...base,lid:'built'};
 const dimKeys=['l','w','h'];
-let measureUnit='mm',dimMode='outer',layout='packed';
+let measureUnit='cm',dimMode='outer',layout='packed';
+const unitFactor=k=>k==='minf'?1:measureUnit==='in'?25.4:10;
+const unitName=()=>measureUnit==='in'?'pol.':'cm';
+const showLength=n=>Number((n/unitFactor('l')).toFixed(6)).toLocaleString('pt-BR',{maximumFractionDigits:6});
 function addField(parent,id,title){
   const label=document.createElement('label'), l=limits[id];
   label.htmlFor=id;label.textContent=title;
   const wrap=document.createElement('span');wrap.className='field';
-  const input=document.createElement('input');input.id=id;input.type='number';input.inputMode='decimal';input.min=l[0];input.max=l[1];input.step='any';input.defaultValue=modelDefault[id];
-  const unit=document.createElement('span');unit.className='unit';unit.textContent=id==='minf'?'':'mm';unit.setAttribute('aria-hidden','true');
+  const input=document.createElement('input');input.id=id;input.type='number';input.inputMode='decimal';input.min=l[0]/unitFactor(id);input.max=l[1]/unitFactor(id);input.step='any';input.defaultValue=modelDefault[id]/unitFactor(id);
+  const unit=document.createElement('span');unit.className='unit';unit.textContent=id==='minf'?'':unitName();unit.setAttribute('aria-hidden','true');
   wrap.append(input,unit);label.append(wrap);$(parent).append(label);inputs[id]=input;
 }
 [['external','l','Largura'],['external','w','Profundidade'],['external','h','Altura'],['material','t','Espessura MDF'],['clearance','clear','Folga lateral'],['skirtwrap','skirt','Altura da saia'],['hcwrap','hclear','Folga do eixo'],['overwrap','over','Avanço frontal'],['fingerwrap','finger','Largura do dente'],['minfwrap','minf','Mín. de segmentos'],['board','bw','Largura da chapa'],['board','bh','Altura da chapa'],['advanced','k','Largura de corte'],['advanced','gap','Espaço entre peças']].forEach(x=>addField(...x));
@@ -41,7 +44,7 @@ try{
  if(Object.hasOwn(lidTypes,saved.lid))cfg.lid=saved.lid;
  if(Object.hasOwn(joinTypes,saved.join))cfg.join=saved.join;
 }catch{}
-for(const [k,f] of Object.entries(inputs))f.value=cfg[k];
+for(const [k,f] of Object.entries(inputs))f.value=cfg[k]/unitFactor(k);
 try{const saved=JSON.parse(localStorage.getItem('mdf-box-v1')||'{}');$('restSides').checked= saved.lidRimVersion===2 ? !!saved.restSides : true;$('frontTab').checked=!!saved.frontTab;}catch{}
 $('lid').value=cfg.lid;$('join').value=cfg.join;
 let sheets=[],index=0,view='iso',model=null,lastLid=null;
@@ -61,10 +64,10 @@ function displayFields(c){
  for(const [k,f] of Object.entries(inputs)){
    if(k!=='minf'){
      f.min='';f.max='';
-     f.parentElement.querySelector('.unit').textContent=measureUnit==='in'?'pol.':'mm';
+     f.parentElement.querySelector('.unit').textContent=unitName();
    }
    const raw=c[k]-(dimMode==='inner'&&dimKeys.includes(k)?d[dimKeys.indexOf(k)]:0);
-   f.value=Number.isFinite(raw)?+(raw/(measureUnit==='in'&&k!=='minf'?25.4:1)).toFixed(measureUnit==='in'?5:3):'';
+   f.value=Number.isFinite(raw)?+(raw/unitFactor(k)).toFixed(7):'';
  }
 }
 function updateModel(){
@@ -88,7 +91,7 @@ function render(){
  $('hingeNote').hidden=!['hinge','built'].includes(cfg.lid);
  $('hingeNote').textContent=cfg.lid==='built'?'Sem ferragens. O furo mantém uma margem geométrica de pelo menos 1,49× a espessura até qualquer recorte. Faça um teste físico antes de cortar a caixa.':'Dobradiças externas ilustrativas. As ferragens não fazem parte do SVG.';
  $('stageBadge').textContent=lidTypes[cfg.lid][0];if(showModel)updateModel();
- $('stats').textContent=sheets.length?model.pieces.length+' peças • '+sheets.length+(sheets.length===1?' chapa':' chapas')+' • '+[cfg.l,cfg.w,cfg.h].join(' × ')+' mm':'';
+ $('stats').textContent=sheets.length?model.pieces.length+' peças • '+sheets.length+(sheets.length===1?' chapa':' chapas')+' • '+[cfg.l,cfg.w,cfg.h].map(showLength).join(' × ')+' '+unitName():'';
  $('sheets').hidden=!sheets.length;
  $('page').textContent=sheets.length?'Chapa '+(index+1)+' de '+sheets.length:'';
  $('prev').disabled=index===0;$('next').disabled=index>=sheets.length-1;
@@ -99,7 +102,7 @@ function render(){
 function refresh(resetIndex=true){
  cfg={lid:$('lid').value,join:$('join').value,lidRimVersion:2,restSides:$('restSides').checked,frontTab:$('frontTab').checked};
  $('integratedOptions').hidden=cfg.lid!=='built';
- for(const [k,el] of Object.entries(inputs))cfg[k]=el.valueAsNumber*(measureUnit==='in'&&k!=='minf'?25.4:1);
+ for(const [k,el] of Object.entries(inputs))cfg[k]=el.valueAsNumber*unitFactor(k);
  const d=innerDelta(cfg);
  if(dimMode==='inner')dimKeys.forEach((k,i)=>cfg[k]+=d[i]);
  for(const k of Object.keys(inputs))if(Number.isFinite(cfg[k]))cfg[k]=+cfg[k].toFixed(3);
@@ -120,14 +123,14 @@ function refresh(resetIndex=true){
    model=create(cfg);sheets=arrange(model.pieces,cfg.bw,cfg.bh,cfg.gap,layout==='logical');
    if(resetIndex||index>=sheets.length)index=0;
    try{localStorage.setItem('mdf-box-v1',JSON.stringify(cfg));}catch{}
- }catch(e){model=null;sheets=[];index=0;error=e.message;}
+ }catch(e){model=null;sheets=[];index=0;error=e.message.startsWith(limits.minf[2]+':')?e.message.replace(' mm.','.') : e.message.replace(/entre ([\d.]+) e ([\d.]+) mm\./g,(_,a,b)=>'entre '+showLength(+a)+' e '+showLength(+b)+' '+unitName()+'.').replace('2,5 mm','0,25 cm');}
  $('error').textContent=error;$('error').hidden=!error;
  render();
 }
 $('settings').addEventListener('submit',e=>e.preventDefault());
 $('settings').addEventListener('input',()=>refresh());
 $('settings').addEventListener('reset',e=>{
- e.preventDefault();measureUnit='mm';dimMode='outer';layout='packed';
+ e.preventDefault();measureUnit='cm';dimMode='outer';layout='packed';
  displayFields(modelDefault);$('restSides').checked=true;$('frontTab').checked=false;$('lid').value=modelDefault.lid;$('join').value=modelDefault.join;refresh();
 });
 document.querySelectorAll('[data-unit]').forEach(b=>b.onclick=()=>{if(measureUnit!==b.dataset.unit){measureUnit=b.dataset.unit;displayFields(cfg);refresh(false);}});
@@ -140,7 +143,7 @@ function exportCut(ext,fn,type){
  if(!sheets.length)return;
  const a=document.createElement('a'),blob=new Blob([fn(sheets[index],cfg.bw,cfg.bh)],{type});
  const url=URL.createObjectURL(blob);a.href=url;
- a.download='caixa-mdf-'+[cfg.l,cfg.w,cfg.h].join('x')+'-'+cfg.lid+'-'+cfg.join+'-chapa-'+(index+1)+'.'+ext;
+ a.download='caixa-mdf-'+[cfg.l,cfg.w,cfg.h].map(n=>n/10).join('x')+'cm'+'-'+cfg.lid+'-'+cfg.join+'-chapa-'+(index+1)+'.'+ext;
  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);
 }
 $('download').onclick=()=>exportCut('svg',svgCut,'image/svg+xml');
